@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from agentpress.tool import Tool, ToolResult, openapi_schema, xml_schema
 from utils.config import config
 import json
+from agent.tools.free_web import searxng_search, local_scrape, firecrawl_configured
 
 # TODO: add subpages, etc... in filters as sometimes its necessary 
 
@@ -20,14 +21,15 @@ class WebSearchTool(Tool):
         # Use the provided API key or get it from environment variables
         self.tavily_api_key = api_key or config.TAVILY_API_KEY
         self.firecrawl_api_key = config.FIRECRAWL_API_KEY
-        
-        if not self.tavily_api_key:
-            raise ValueError("TAVILY_API_KEY not found in configuration")
-        if not self.firecrawl_api_key:
-            raise ValueError("FIRECRAWL_API_KEY not found in configuration")
+        self.firecrawl_url = config.FIRECRAWL_URL or "https://api.firecrawl.dev"
+        # Free, self-hosted alternatives: SearXNG for search, built-in scraper
+        self.searxng_url = config.SEARXNG_URL
+        self.use_firecrawl = firecrawl_configured(self.firecrawl_api_key, self.firecrawl_url)
 
-        # Tavily asynchronous search client
-        self.tavily_client = AsyncTavilyClient(api_key=self.tavily_api_key)
+        # Raising here used to abort every agent run that lacked both paid
+        # keys, because the agent always registers this tool.
+        # Tavily asynchronous search client (only when a key is configured)
+        self.tavily_client = AsyncTavilyClient(api_key=self.tavily_api_key) if self.tavily_api_key else None
 
     @openapi_schema({
         "type": "function",
@@ -114,13 +116,18 @@ class WebSearchTool(Tool):
             else:
                 num_results = 20
 
-            # Execute the search with Tavily
-            search_response = await self.tavily_client.search(
-                query=query,
-                max_results=num_results,
-                include_answer=False,
-                include_images=False,
-            )
+            if self.tavily_client is not None:
+                search_response = await self.tavily_client.search(
+                    query=query,
+                    max_results=num_results,
+                    include_answer=False,
+                    include_images=False,
+                )
+            elif self.searxng_url:
+                search_response = await searxng_search(self.searxng_url, query, num_results,
+                                                       include_images=False)
+            else:
+                return self.fail_response("Web search is not available. Configure SEARXNG_URL (free, self-hosted) or TAVILY_API_KEY.")
 
             # Normalize the response format
             raw_results = (
@@ -259,24 +266,27 @@ class WebSearchTool(Tool):
             else:
                 return self.fail_response("URL must be a string.")
                 
-            # ---------- Firecrawl scrape endpoint ----------
-            async with httpx.AsyncClient() as client:
-                headers = {
-                    "Authorization": f"Bearer {self.firecrawl_api_key}",
-                    "Content-Type": "application/json",
-                }
-                payload = {
-                    "url": url,
-                    "formats": ["markdown"]
-                }
-                response = await client.post(
-                    "https://api.firecrawl.dev/v1/scrape",
-                    json=payload,
-                    headers=headers,
-                    timeout=60,
-                )
-                response.raise_for_status()
-                data = response.json()
+            if not self.use_firecrawl:
+                # Built-in scraper (free, no API key)
+                data = await local_scrape(url)
+            else:
+                # ---------- Firecrawl scrape endpoint (cloud or self-hosted) ----------
+                async with httpx.AsyncClient() as client:
+                    headers = {"Content-Type": "application/json"}
+                    if self.firecrawl_api_key:
+                        headers["Authorization"] = f"Bearer {self.firecrawl_api_key}"
+                    payload = {
+                        "url": url,
+                        "formats": ["markdown"]
+                    }
+                    response = await client.post(
+                        f"{self.firecrawl_url.rstrip('/')}/v1/scrape",
+                        json=payload,
+                        headers=headers,
+                        timeout=60,
+                    )
+                    response.raise_for_status()
+                    data = response.json()
 
             # Format the response
             formatted_result = {

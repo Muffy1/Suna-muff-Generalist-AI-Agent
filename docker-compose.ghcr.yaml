@@ -15,7 +15,7 @@ services:
       retries: 3
 
   backend:
-    image: ghcr.io/${GITHUB_REPOSITORY}/suna-backend:latest
+    image: ghcr.io/${GITHUB_REPOSITORY:-muffy1/suna-muff-generalist-ai-agent}/suna-backend:latest
     ports:
       - "8000:8000"
     volumes:
@@ -31,7 +31,7 @@ services:
         condition: service_healthy
 
   frontend:
-    image: ghcr.io/${GITHUB_REPOSITORY}/suna-frontend:latest
+    image: ghcr.io/${GITHUB_REPOSITORY:-muffy1/suna-muff-generalist-ai-agent}/suna-frontend:latest
     ports:
       - "3000:3000"
     volumes:

@@ -15,6 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Compute lowercase image prefix
+        # GHCR image names must be lowercase; github.repository keeps the owner/repo casing
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -31,7 +35,7 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository }}/suna-backend:latest
+          tags: ${{ env.IMAGE_PREFIX }}/suna-backend:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -41,6 +45,6 @@ jobs:
           context: ./frontend
           file: ./frontend/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository }}/suna-frontend:latest
+          tags: ${{ env.IMAGE_PREFIX }}/suna-frontend:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

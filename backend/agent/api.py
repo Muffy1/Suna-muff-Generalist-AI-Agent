@@ -18,7 +18,7 @@ from agent.run import run_agent
 from utils.auth_utils import get_current_user_id_from_jwt, get_user_id_from_stream_auth, verify_thread_access
 from utils.logger import logger
 from services.billing import check_billing_status
-from sandbox.sandbox import create_sandbox, get_or_start_sandbox
+from sandbox.sandbox import create_sandbox, get_or_start_sandbox, daytona
 from services.llm import make_llm_api_call
 
 # Initialize shared resources
@@ -375,11 +375,15 @@ async def start_agent(
         logger.info(f"Stopping existing agent run {active_run_id} for project {project_id}")
         await stop_agent_run(active_run_id)
 
-    try:
-        sandbox, sandbox_id, sandbox_pass = await get_or_create_project_sandbox(client, project_id)
-    except Exception as e:
-        logger.error(f"Failed to get/create sandbox for project {project_id}: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to initialize sandbox: {str(e)}")
+    sandbox = None
+    if daytona.configured:
+        try:
+            sandbox, sandbox_id, sandbox_pass = await get_or_create_project_sandbox(client, project_id)
+        except Exception as e:
+            logger.error(f"Failed to get/create sandbox for project {project_id}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to initialize sandbox: {str(e)}")
+    else:
+        logger.info(f"No sandbox configured; running agent for project {project_id} without sandbox tools")
 
     agent_run = await client.table('agent_runs').insert({
         "thread_id": thread_id, "status": "running",
@@ -895,13 +899,23 @@ async def initiate_agent_with_files(
         # Trigger Background Naming Task
         asyncio.create_task(generate_and_update_project_name(project_id=project_id, prompt=prompt))
 
-        # 3. Create Sandbox
-        sandbox, sandbox_id, sandbox_pass = await get_or_create_project_sandbox(client, project_id)
-        logger.info(f"Using sandbox {sandbox_id} for new project {project_id}")
+        # 3. Create Sandbox (optional: skipped when no Daytona server is configured)
+        sandbox = sandbox_id = None
+        if daytona.configured:
+            sandbox, sandbox_id, sandbox_pass = await get_or_create_project_sandbox(client, project_id)
+            logger.info(f"Using sandbox {sandbox_id} for new project {project_id}")
+        else:
+            logger.info(f"No sandbox configured; project {project_id} runs without sandbox tools")
 
         # 4. Upload Files to Sandbox (if any)
         message_content = prompt
-        if files:
+        if files and sandbox is None:
+            message_content += "\n\nThe following files were not uploaded because no sandbox is configured:\n"
+            for file in files:
+                if file.filename:
+                    message_content += f"- {file.filename}\n"
+                await file.close()
+        elif files:
             successful_uploads = []
             failed_uploads = []
             for file in files:

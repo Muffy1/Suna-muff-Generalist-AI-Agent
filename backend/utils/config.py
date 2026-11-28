@@ -109,7 +109,7 @@ class Configuration:
         return self.STRIPE_TIER_200_1000_ID_PROD
     
     # LLM API keys
-    ANTHROPIC_API_KEY: str = None
+    ANTHROPIC_API_KEY: Optional[str] = None
     OPENAI_API_KEY: Optional[str] = None
     GROQ_API_KEY: Optional[str] = None
     OPENROUTER_API_KEY: Optional[str] = None
@@ -124,6 +124,14 @@ class Configuration:
     
     # Model configuration
     MODEL_TO_USE: Optional[str] = "anthropic/claude-3-7-sonnet-latest"
+
+    # Free local LLM via Ollama (https://ollama.com). When OLLAMA_MODEL is set
+    # (e.g. "ollama_chat/qwen2.5:14b"), every LLM call uses it instead of the
+    # model the client requested, so no paid LLM key is needed.
+    OLLAMA_MODEL: Optional[str] = None
+    OLLAMA_API_BASE: Optional[str] = "http://localhost:11434"
+    # Ollama's own default context (2048 tokens) is too small for the agent prompt
+    OLLAMA_NUM_CTX: int = 32768
     
     # Supabase configuration
     SUPABASE_URL: str
@@ -133,19 +141,24 @@ class Configuration:
     # Redis configuration
     REDIS_HOST: str
     REDIS_PORT: int = 6379
-    REDIS_PASSWORD: str
+    REDIS_PASSWORD: Optional[str] = None  # local Redis has no password
     REDIS_SSL: bool = True
     
-    # Daytona sandbox configuration
-    DAYTONA_API_KEY: str
-    DAYTONA_SERVER_URL: str
-    DAYTONA_TARGET: str
-    
-    # Search and other API keys
-    TAVILY_API_KEY: str
-    RAPID_API_KEY: str
+    # Daytona sandbox configuration. Optional: Daytona is open source and can
+    # be self-hosted for free (https://github.com/daytonaio/daytona).
+    DAYTONA_API_KEY: Optional[str] = None
+    DAYTONA_SERVER_URL: Optional[str] = None
+    DAYTONA_TARGET: Optional[str] = None
+
+    # Search and other API keys. All optional: search uses the free,
+    # self-hosted SearXNG when SEARXNG_URL is set, and scraping falls back to a
+    # built-in scraper without a Firecrawl key.
+    TAVILY_API_KEY: Optional[str] = None
+    SEARXNG_URL: Optional[str] = None
+    RAPID_API_KEY: Optional[str] = None
     CLOUDFLARE_API_TOKEN: Optional[str] = None
-    FIRECRAWL_API_KEY: str
+    FIRECRAWL_API_KEY: Optional[str] = None
+    FIRECRAWL_URL: Optional[str] = "https://api.firecrawl.dev"
     
     # Stripe configuration
     STRIPE_SECRET_KEY: Optional[str] = None
