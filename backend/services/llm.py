@@ -103,6 +103,11 @@ def prepare_params(
         params["api_key"] = api_key
     if api_base:
         params["api_base"] = api_base
+
+    # Ollama: point at the local server and raise its small default context window
+    if model_name.startswith(("ollama/", "ollama_chat/")):
+        params.setdefault("api_base", config.OLLAMA_API_BASE)
+        params["num_ctx"] = config.OLLAMA_NUM_CTX
     if model_id:
         params["model_id"] = model_id
 
@@ -280,6 +285,17 @@ async def make_llm_api_call(
         LLMRetryError: If API call fails after retries
         LLMError: For other API-related errors
     """
+    # Free local LLM: route every call to Ollama when OLLAMA_MODEL is set
+    if config.OLLAMA_MODEL:
+        if model_name != config.OLLAMA_MODEL:
+            logger.debug(f"OLLAMA_MODEL set: using {config.OLLAMA_MODEL} instead of {model_name}")
+        model_name = config.OLLAMA_MODEL
+        model_id = None
+        enable_thinking = False
+        # Limits sized for hosted models (e.g. 64k for Sonnet) exceed a local context window
+        if max_tokens is not None and max_tokens >= config.OLLAMA_NUM_CTX:
+            max_tokens = None
+
     # debug <timestamp>.json messages 
     logger.debug(f"Making LLM API call to model: {model_name} (Thinking: {enable_thinking}, Effort: {reasoning_effort})")
     params = prepare_params(

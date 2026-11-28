@@ -14,10 +14,12 @@ from agentpress.thread_manager import ThreadManager
 load_dotenv()
 
 logger.debug("Initializing Daytona sandbox configuration")
+# Empty values from a .env template (e.g. `DAYTONA_TARGET=`) mean "not set";
+# passing "" fails DaytonaConfig validation (target must be eu/us/asia).
 daytona_config = DaytonaConfig(
-    api_key=config.DAYTONA_API_KEY,
-    server_url=config.DAYTONA_SERVER_URL,
-    target=config.DAYTONA_TARGET
+    api_key=config.DAYTONA_API_KEY or None,
+    server_url=config.DAYTONA_SERVER_URL or None,
+    target=config.DAYTONA_TARGET or None
 )
 
 if daytona_config.api_key:
@@ -35,8 +37,45 @@ if daytona_config.target:
 else:
     logger.warning("No Daytona target found in environment variables")
 
-daytona = Daytona(daytona_config)
-logger.debug("Daytona client initialized")
+
+
+class SandboxNotConfiguredError(RuntimeError):
+    """Raised when a sandbox is needed but no Daytona server is configured."""
+
+
+class _LazyDaytona:
+    """Create the Daytona client on first use instead of at import.
+
+    Daytona() raises without an API key, and this module is imported by the
+    API at startup, so an eager client stopped the whole backend from
+    starting without a (paid) Daytona key.
+    """
+
+    def __init__(self, cfg: DaytonaConfig):
+        self._cfg = cfg
+        self._client = None
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._cfg.api_key)
+
+    def _get(self) -> Daytona:
+        if self._client is None:
+            if not self._cfg.api_key:
+                raise SandboxNotConfiguredError(
+                    "Sandbox is not configured. Set DAYTONA_API_KEY and DAYTONA_SERVER_URL. "
+                    "Daytona is open source and can be self-hosted for free "
+                    "(https://github.com/daytonaio/daytona); its cloud service is paid."
+                )
+            self._client = Daytona(self._cfg)
+            logger.debug("Daytona client initialized")
+        return self._client
+
+    def __getattr__(self, name):
+        return getattr(self._get(), name)
+
+
+daytona = _LazyDaytona(daytona_config)
 
 async def get_or_start_sandbox(sandbox_id: str):
     """Retrieve a sandbox by ID, check its state, and start it if needed."""
