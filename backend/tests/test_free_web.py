@@ -98,6 +98,8 @@ def test_html_to_markdown_extracts_content_and_drops_chrome():
     "http://localhost:6379/",
     "http://10.0.0.5/admin",
     "http://192.168.1.1/",
+    "http://100.64.0.1/admin",      # shared/internal address space, not globally routable
+    "http://100.100.100.100/admin", # commonly used by private overlay networks
     "http://169.254.169.254/latest/meta-data/",  # cloud metadata
     "http://[::1]/",
     "http://0.0.0.0/",
@@ -165,4 +167,7 @@ def test_firecrawl_configured():
 
 def test_private_ip_detection():
     assert not free_web._ip_is_public(ipaddress.ip_address("172.17.0.1"))
+    assert not free_web._ip_is_public(ipaddress.ip_address("100.64.0.1"))
+    assert not free_web._ip_is_public(ipaddress.ip_address("100.100.100.100"))
+    assert not free_web._ip_is_public(ipaddress.ip_address("224.0.0.1"))
     assert free_web._ip_is_public(ipaddress.ip_address("1.1.1.1"))

@@ -129,8 +129,7 @@ async def searxng_image_search(base_url: str, query: str, num_results: int = 10,
 # --------------------------------------------------------------------------
 
 def _ip_is_public(ip: ipaddress._BaseAddress) -> bool:
-    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
-                or ip.is_reserved or ip.is_unspecified)
+    return ip.is_global and not ip.is_multicast
 
 
 async def assert_public_url(url: str) -> None:
